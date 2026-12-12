@@ -1,0 +1,318 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unspecified paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Helpers
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'huzaifawaseem578@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerEmail() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidAdminGate(data) {
+      return data.keys().hasAll(['passcode', 'updatedAt'])
+        && data.keys().hasOnly(['passcode', 'updatedAt'])
+        && isNonEmptyBoundedString(data.passcode, 4, 128)
+        && hashing.sha256(data.passcode).toHexString().lower() == 'b385d9ecee39fe284b0eeac3bd18a6003961054e016b96dd9642e1c3edce66e8'
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function hasValidAdminBatchProof() {
+      return existsAfter(/databases/$(database)/documents/admin_gates/current)
+        && isValidAdminGate(getAfter(/databases/$(database)/documents/admin_gates/current).data);
+    }
+
+    function isWriteAuthorized() {
+      return isAdmin() || hasValidAdminBatchProof();
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidContactMap(c) {
+      return c is map
+        && c.keys().hasAll(['name', 'tagline', 'phone', 'displayPhone', 'email', 'address', 'workingHours', 'whatsappUrl'])
+        && c.keys().hasOnly(['name', 'tagline', 'phone', 'displayPhone', 'email', 'address', 'workingHours', 'whatsappUrl'])
+        && c.name is string && c.name.size() >= 1 && c.name.size() <= 120
+        && c.tagline is string && c.tagline.size() <= 300
+        && c.phone is string && c.phone.size() >= 5 && c.phone.size() <= 40
+        && c.displayPhone is string && c.displayPhone.size() >= 5 && c.displayPhone.size() <= 40
+        && c.email is string && c.email.size() <= 160
+        && c.address is string && c.address.size() <= 300
+        && c.workingHours is string && c.workingHours.size() <= 200
+        && c.whatsappUrl is string && c.whatsappUrl.size() >= 8 && c.whatsappUrl.size() <= 300;
+    }
+
+    function isValidHeroMap(h) {
+      return h is map
+        && h.keys().hasAll(['kicker', 'title', 'subtitle', 'ctaText', 'secondaryCtaText', 'socialProofText', 'backgroundImage'])
+        && h.keys().hasOnly(['kicker', 'title', 'subtitle', 'ctaText', 'secondaryCtaText', 'socialProofText', 'backgroundImage'])
+        && h.kicker is string && h.kicker.size() <= 120
+        && h.title is string && h.title.size() >= 1 && h.title.size() <= 200
+        && h.subtitle is string && h.subtitle.size() <= 1000
+        && h.ctaText is string && h.ctaText.size() >= 1 && h.ctaText.size() <= 100
+        && h.secondaryCtaText is string && h.secondaryCtaText.size() <= 100
+        && h.socialProofText is string && h.socialProofText.size() <= 300
+        && h.backgroundImage is string && h.backgroundImage.size() <= 600;
+    }
+
+    function isValidAboutMap(a) {
+      return a is map
+        && a.keys().hasAll(['kicker', 'title', 'description', 'image', 'badgeNumber', 'badgeTitle', 'badgeDesc', 'stats'])
+        && a.keys().hasOnly(['kicker', 'title', 'description', 'image', 'badgeNumber', 'badgeTitle', 'badgeDesc', 'stats'])
+        && a.kicker is string && a.kicker.size() <= 120
+        && a.title is string && a.title.size() >= 1 && a.title.size() <= 200
+        && a.description is string && a.description.size() <= 2000
+        && a.image is string && a.image.size() <= 600
+        && a.badgeNumber is string && a.badgeNumber.size() <= 40
+        && a.badgeTitle is string && a.badgeTitle.size() <= 120
+        && a.badgeDesc is string && a.badgeDesc.size() <= 600
+        && a.stats is list && a.stats.size() <= 10
+        && (a.stats.size() == 0 || a.stats[0] is map);
+    }
+
+    function isValidCtaMap(cta) {
+      return cta is map
+        && cta.keys().hasAll(['kicker', 'title', 'subtitle', 'buttonText', 'backgroundImage'])
+        && cta.keys().hasOnly(['kicker', 'title', 'subtitle', 'buttonText', 'backgroundImage'])
+        && cta.kicker is string && cta.kicker.size() <= 120
+        && cta.title is string && cta.title.size() >= 1 && cta.title.size() <= 200
+        && cta.subtitle is string && cta.subtitle.size() <= 1000
+        && cta.buttonText is string && cta.buttonText.size() >= 1 && cta.buttonText.size() <= 100
+        && cta.backgroundImage is string && cta.backgroundImage.size() <= 600;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'contact', 'hero', 'about', 'whyChooseUs',
+          'services', 'therapists', 'testimonials',
+          'howItWorks', 'faq', 'cta', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'contact', 'hero', 'about', 'whyChooseUs',
+          'services', 'therapists', 'testimonials',
+          'howItWorks', 'faq', 'cta', 'updatedAt', 'updatedBy'
+        ])
+        && isValidContactMap(data.contact)
+        && isValidHeroMap(data.hero)
+        && isValidAboutMap(data.about)
+        && data.whyChooseUs is map
+        && data.services is list && data.services.size() >= 1 && data.services.size() <= 30 && data.services[0] is map
+        && data.therapists is list && data.therapists.size() <= 30 && (data.therapists.size() == 0 || data.therapists[0] is map)
+        && data.testimonials is map
+        && data.howItWorks is map
+        && data.faq is map
+        && isValidCtaMap(data.cta)
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidSiteMedia(data) {
+      return data.keys().hasAll(['dataUrl', 'fileName', 'mimeType', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['dataUrl', 'fileName', 'mimeType', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 16
+        && data.dataUrl.size() <= 500000
+        && data.dataUrl.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$')
+        && isNonEmptyBoundedString(data.fileName, 1, 200)
+        && data.mimeType in ['image/webp', 'image/jpeg', 'image/png']
+        && isNonEmptyBoundedString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['id', 'name', 'phone', 'service', 'date', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'phone', 'email', 'service', 'therapist', 'date', 'time', 'message', 'status', 'createdAt'])
+        && isNonEmptyBoundedString(data.id, 3, 40)
+        && isNonEmptyBoundedString(data.name, 1, 120)
+        && isNonEmptyBoundedString(data.phone, 6, 40)
+        && (!data.keys().hasAny(['email']) || isBoundedString(data.email, 160))
+        && isNonEmptyBoundedString(data['service'], 1, 160)
+        && (!data.keys().hasAny(['therapist']) || isBoundedString(data.therapist, 120))
+        && isNonEmptyBoundedString(data.date, 4, 40)
+        && (!data.keys().hasAny(['time']) || isBoundedString(data.time, 40))
+        && (!data.keys().hasAny(['message']) || isBoundedString(data.message, 1000))
+        && data.status in ['Pending', 'Confirmed', 'Completed', 'Cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && isNonEmptyBoundedString(data.uid, 1, 128)
+        && isNonEmptyBoundedString(data.email, 3, 160)
+        && data.role in ['owner', 'admin']
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // 0. Non-Readable Atomic Admin Gate (/admin_gates/current)
+    // ------------------------------------------------------------------
+    match /admin_gates/{gateId} {
+      allow read: if false;
+      allow create, update: if isValidId(gateId)
+        && gateId == 'current'
+        && isValidAdminGate(incoming());
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // 1. Public Storefront Site Config (Singleton 'published')
+    // ------------------------------------------------------------------
+    match /site_config/{configId} {
+      // Visitors only read the published singleton doc; no collection scraping
+      allow get: if isValidId(configId) && (configId == 'published' || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(configId)
+        && configId == 'published'
+        && isValidSiteConfig(incoming())
+        && (
+          (isAdmin() && incoming().updatedBy == request.auth.uid) ||
+          (hasValidAdminBatchProof() && incoming().updatedBy == 'admin_huzaifa')
+        );
+
+      allow update: if isValidId(configId)
+        && configId == 'published'
+        && isValidSiteConfig(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'contact', 'hero', 'about', 'whyChooseUs',
+          'services', 'therapists', 'testimonials',
+          'howItWorks', 'faq', 'cta', 'updatedAt', 'updatedBy'
+        ])
+        && (
+          (isAdmin() && incoming().updatedBy == request.auth.uid) ||
+          (hasValidAdminBatchProof() && incoming().updatedBy == 'admin_huzaifa')
+        );
+
+      allow delete: if isValidId(configId) && isWriteAuthorized();
+    }
+
+    // ------------------------------------------------------------------
+    // 2. Uploaded Media Assets (/site_media/{mediaId})
+    // ------------------------------------------------------------------
+    match /site_media/{mediaId} {
+      // Storefront resolves image URLs by exact ID; list/upload/delete is admin-only
+      allow get: if isValidId(mediaId);
+      allow list: if isAdmin();
+
+      allow create: if isValidId(mediaId)
+        && isValidSiteMedia(incoming())
+        && incoming().createdAt == request.time
+        && (
+          (isAdmin() && incoming().createdBy == request.auth.uid) ||
+          (hasValidAdminBatchProof() && incoming().createdBy == 'admin_huzaifa')
+        );
+
+      allow update: if isValidId(mediaId)
+        && isValidSiteMedia(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'fileName', 'mimeType', 'updatedAt'])
+        && isWriteAuthorized();
+
+      allow delete: if isValidId(mediaId) && isWriteAuthorized();
+    }
+
+    // ------------------------------------------------------------------
+    // 3. Customer Bookings (PII Isolated - Admin Read/Manage Only)
+    // ------------------------------------------------------------------
+    match /bookings/{bookingId} {
+      allow get: if isAdmin() && isValidId(bookingId);
+      allow list: if isAdmin();
+
+      // Visitors can submit validated Pending appointment logs; PII never readable publicly
+      allow create: if isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time;
+
+      // Admins manage booking status (terminal states locked unless admin overrides)
+      allow update: if isAdmin()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (
+          !(existing().status in ['Completed', 'Cancelled']) || isAdmin()
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'date', 'time', 'therapist', 'message']);
+
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // ------------------------------------------------------------------
+    // 4. Admin Membership Directory (/admins/{uid})
+    // ------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && isValidAdminUser(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(uid)
+        && isValidAdminUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'email']);
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ------------------------------------------------------------------
+    // 5. Connection Health Diagnostic Path (/test/connection)
+    // ------------------------------------------------------------------
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+  }
+}

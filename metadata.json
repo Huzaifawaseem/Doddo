@@ -1,0 +1,6 @@
+{
+  "name": "Saba Massage Center Karachi",
+  "description": "Professional massage and wellness care in DHA Karachi. Experience relaxation, personalized therapies, Swedish, Thai, Deep Tissue, Hot Stone, and Couples massage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

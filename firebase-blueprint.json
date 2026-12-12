@@ -1,0 +1,277 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Published Royal Massage Spa storefront content including contact info, hero, about, services, therapists, testimonials, workflow steps, FAQs, and CTA banner.",
+      "type": "object",
+      "properties": {
+        "contact": {
+          "type": "object",
+          "description": "Business name, tagline, phone, displayPhone, email, address, workingHours, and whatsappUrl"
+        },
+        "hero": {
+          "type": "object",
+          "description": "Hero kicker, headline, subtitle, CTA labels, socialProofText, and backgroundImage reference"
+        },
+        "about": {
+          "type": "object",
+          "description": "About section copy, image reference, stat badge fields, and stats list"
+        },
+        "whyChooseUs": {
+          "type": "object",
+          "description": "Why choose us heading and 4 feature cards"
+        },
+        "services": {
+          "type": "array",
+          "description": "List of massage therapy services with PKR prices, durations, focus areas, and images"
+        },
+        "therapists": {
+          "type": "array",
+          "description": "List of spa therapists with profiles, availability, badges, and photo references"
+        },
+        "testimonials": {
+          "type": "object",
+          "description": "Client testimonial section metadata and verified guest reviews"
+        },
+        "howItWorks": {
+          "type": "object",
+          "description": "Booking workflow section copy and numbered steps"
+        },
+        "faq": {
+          "type": "object",
+          "description": "Frequently asked questions heading and Q&A items"
+        },
+        "cta": {
+          "type": "object",
+          "description": "Bottom call-to-action banner copy and background image reference"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last published update"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who published this update"
+        }
+      },
+      "required": [
+        "contact",
+        "hero",
+        "about",
+        "whyChooseUs",
+        "services",
+        "therapists",
+        "testimonials",
+        "howItWorks",
+        "faq",
+        "cta",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "SiteMedia": {
+      "title": "SiteMedia",
+      "description": "Compressed WebP image asset uploaded by an admin and referenced by fsmedia:<mediaId> inside SiteConfig.",
+      "type": "object",
+      "properties": {
+        "dataUrl": {
+          "type": "string",
+          "description": "Compact compressed image data URI (WebP/JPEG/PNG)",
+          "maxLength": 500000
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original uploaded file name",
+          "maxLength": 200
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/webp", "image/jpeg", "image/png"],
+          "description": "MIME type of the compressed image"
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the uploader"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp"
+        }
+      },
+      "required": [
+        "dataUrl",
+        "fileName",
+        "mimeType",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Customer appointment inquiry containing PII (name, phone, email), restricted exclusively to admin reads.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Display booking reference ID (e.g. RMS-123456)",
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "description": "Customer full name",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer phone/WhatsApp number",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional customer email address",
+          "maxLength": 160
+        },
+        "service": {
+          "type": "string",
+          "description": "Requested massage service title",
+          "maxLength": 160
+        },
+        "therapist": {
+          "type": "string",
+          "description": "Requested therapist name or preference",
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "description": "Preferred appointment date string",
+          "maxLength": 40
+        },
+        "time": {
+          "type": "string",
+          "description": "Preferred appointment time string",
+          "maxLength": 40
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional customer notes",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Confirmed", "Completed", "Cancelled"],
+          "description": "Workflow state of the booking"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "phone",
+        "service",
+        "date",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin record keyed by Firebase Auth UID for role verification.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified admin email address"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"],
+          "description": "Role assigned to the admin"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "role",
+        "createdAt"
+      ]
+    },
+    "HealthCheck": {
+      "title": "HealthCheck",
+      "description": "Read-only connection verification document used during startup diagnostics.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Health indicator"
+        }
+      },
+      "required": ["ok"]
+    },
+    "AdminGate": {
+      "title": "AdminGate",
+      "description": "Write-only atomic verification document checked via getAfter() for password-authenticated admin updates.",
+      "type": "object",
+      "properties": {
+        "passcode": {
+          "type": "string",
+          "description": "Verified admin passcode compared against SHA-256 digest in security rules",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp matching request.time"
+        }
+      },
+      "required": ["passcode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admin_gates/{gateId}": {
+      "schema": { "$ref": "#/entities/AdminGate" },
+      "description": "Non-readable atomic admin authorization gate validated via SHA-256 digest and getAfter()."
+    },
+    "/site_config/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Singleton storefront configuration document ('published') readable by visitors for live updates and writable only by verified admins."
+    },
+    "/site_media/{mediaId}": {
+      "schema": { "$ref": "#/entities/SiteMedia" },
+      "description": "Uploaded spa and therapist WebP image documents, publicly readable by document ID and writable only by verified admins."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "PII-protected customer appointment bookings, readable and manageable strictly by verified admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role membership documents keyed by UID."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/HealthCheck" },
+      "description": "Connection health check path (/test/connection)."
+    }
+  }
+}
